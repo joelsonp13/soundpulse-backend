@@ -13,19 +13,26 @@ ytmusic = None
 def init_ytmusic():
     global ytmusic
     try:
-        # TEMPORÁRIO: Usar sem autenticação para testar
-        print("⚠️ Inicializando YTMusic SEM autenticação (modo público)")
+        print("🔄 Inicializando YTMusic...")
         ytmusic = YTMusic()
         print("✅ YTMusic inicializado com sucesso!")
         
-        # Se quiser tentar com OAuth, descomente:
-        # if os.path.exists('oauth.json'):
-        #     ytmusic = YTMusic('oauth.json')
-        # else:
-        #     ytmusic = YTMusic()
+        # Testar conexão
+        try:
+            test = ytmusic.search("test", limit=1)
+            print(f"✅ Teste de busca OK: {len(test)} resultados")
+        except Exception as test_error:
+            print(f"⚠️ Aviso: Teste de busca falhou: {test_error}")
+            
     except Exception as e:
-        print(f"❌ Erro ao inicializar YTMusic: {e}")
-        ytmusic = YTMusic()
+        print(f"❌ ERRO CRÍTICO ao inicializar YTMusic: {e}")
+        import traceback
+        traceback.print_exc()
+        # Tentar novamente
+        try:
+            ytmusic = YTMusic()
+        except:
+            ytmusic = None
 
 init_ytmusic()
 
@@ -36,6 +43,11 @@ def health_check():
 @app.route('/api/search', methods=['GET'])
 def search():
     try:
+        # Verificar se ytmusic está inicializado
+        if ytmusic is None:
+            print("❌ YTMusic não inicializado!")
+            return jsonify({'error': 'Service not initialized'}), 503
+            
         query = request.args.get('query', '')
         filter_type = request.args.get('filter', None)
         limit = int(request.args.get('limit', 20))
@@ -45,6 +57,10 @@ def search():
         if not query:
             return jsonify({'error': 'Query parameter is required'}), 400
         
+        # Limitar busca curta demais
+        if len(query) < 2:
+            return jsonify({'results': []})
+        
         print(f"📡 Chamando ytmusic.search()...")
         results = ytmusic.search(query, filter=filter_type, limit=limit)
         print(f"✅ Busca retornou {len(results)} resultados")
@@ -53,7 +69,7 @@ def search():
         print(f"❌ ERRO na busca: {type(e).__name__}: {str(e)}")
         import traceback
         traceback.print_exc()
-        return jsonify({'error': str(e)}), 500
+        return jsonify({'error': str(e), 'type': type(e).__name__}), 500
 
 @app.route('/api/search/suggestions', methods=['GET'])
 def search_suggestions():
